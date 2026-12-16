@@ -923,7 +923,11 @@ function startData(){
   ccol.onSnapshot(s => { CLIENTS = s.docs.map(d => ({ id: d.id, ...(d.data() || {}) })); render(); renderClients(); renderFin(); renderRenew(); });
   pcol.onSnapshot(s => { PAYS = s.docs.map(d => ({ id: d.id, ...(d.data() || {}) })); renderClients(); renderFin(); });
 }
-function showApp(on){ $('appView').hidden = !on; $('loginView').hidden = on; if (on) startData(); }
+let recovering = location.hash.includes('type=recovery');
+function showApp(on){
+  if (recovering) { $('resetView').hidden = false; $('appView').hidden = true; $('loginView').hidden = true; return; }
+  $('resetView').hidden = true; $('appView').hidden = !on; $('loginView').hidden = on; if (on) startData();
+}
 
 $('loginView').addEventListener('submit', async e => {
   e.preventDefault();
@@ -932,7 +936,26 @@ $('loginView').addEventListener('submit', async e => {
   $('l_btn').disabled = false;
   $('l_status').textContent = error ? 'E-mail ou senha incorretos.' : '';
 });
+$('l_forgot').onclick = async () => {
+  const email = $('l_email').value.trim();
+  if (!email) { $('l_status').textContent = 'Digite seu e-mail no campo acima e toque de novo.'; $('l_email').focus(); return; }
+  $('l_forgot').disabled = true; $('l_status').textContent = 'Enviando…';
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('l_forgot').disabled = false;
+  $('l_status').textContent = error ? 'Não consegui enviar agora. Tente de novo em alguns minutos.' : 'Pronto! Abra o link que mandamos no seu e-mail para criar a nova senha.';
+};
+$('resetView').addEventListener('submit', async e => {
+  e.preventDefault();
+  const p1 = $('r_pass').value, p2 = $('r_pass2').value;
+  if (p1 !== p2) { $('r_status').textContent = 'As duas senhas não são iguais.'; return; }
+  $('r_btn').disabled = true; $('r_status').textContent = 'Salvando…';
+  const { error } = await supabase.auth.updateUser({ password: p1 });
+  $('r_btn').disabled = false;
+  if (error) { $('r_status').textContent = 'Não deu certo. Peça um link novo em "Esqueci minha senha".'; return; }
+  recovering = false; history.replaceState(null, '', location.pathname);
+  const { data } = await supabase.auth.getSession(); showApp(!!data.session);
+});
 $('logoutBtn').onclick = async () => { await supabase.auth.signOut(); location.reload(); };
 
-supabase.auth.onAuthStateChange((_ev, session) => showApp(!!session));
+supabase.auth.onAuthStateChange((ev, session) => { if (ev === 'PASSWORD_RECOVERY') recovering = true; showApp(!!session); });
 supabase.auth.getSession().then(({ data }) => showApp(!!data.session));
