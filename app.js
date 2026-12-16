@@ -554,7 +554,7 @@ $('pr_pdf').onclick = () => {
    - O resto é dividido 50/50 entre a Naomi e a sócia.
    - Renovação paga pelo cliente (domínio, Apple…) vai 100% pro caixa, porque é dele que sai o pagamento.
    - Gasto do caixa (domínio, Apple…) sai do caixa, nunca do bolso de uma das duas. */
-const SOCIAS = ['Naomi', 'Sócia'];
+const SOCIAS = ['Naomi', 'Suna'];
 const PLANS = {
   site:      { label: 'Site', caixa: 10, dom: true },
   catalogo:  { label: 'Catálogo online', caixa: 10, dom: true },
@@ -637,7 +637,7 @@ function renderFin(){
     return `<div class="bar"><span>${ymLabel(k)}</span><div class="track" title="${esc(BRL(t))}"><span class="f1" style="width:${w(o.mensalidade)}"></span><span class="f2" style="width:${w(o.projeto)}"></span><span class="f3" style="width:${w(o.extra)}"></span></div><span class="v">${BRL(t)}</span></div>`; }).join('');
   const sel = $('fMonth'), keep = sel.dataset.init ? sel.value : cm; sel.dataset.init = '1';
   sel.innerHTML = '<option value="">Todos os meses</option>' + lastMonths(12).reverse().map(k => `<option value="${k}">${ymLabel(k)}</option>`).join(''); sel.value = keep;
-  renderSplit(sel.value);
+  renderSplit(sel.value); renderHome();
   const L = PAYS.filter(p => !sel.value || ym(p.date) === sel.value).sort((a,b) => String(b.date).localeCompare(String(a.date)));
   $('ftable').innerHTML = L.length ? L.map(p => { const s = split(p), pago = p.status === 'pago';
       return `<tr><td>${esc(fmt(p.date))}</td><td>${esc(p.clientName || '')}</td><td>${esc(KIND[p.kind] || '')}</td><td>${esc(p.desc || '')}</td><td class="num">${p.kind === 'custo' ? '−' : ''}${BRL(p.value)}</td><td class="num">${p.kind === 'custo' ? '−' + BRL(p.value) : BRL(s.caixa)}</td><td class="num">${p.kind === 'custo' ? '' : BRL(s.s1)}</td><td class="num">${p.kind === 'custo' ? '' : BRL(s.s2)}</td><td>${pago ? `<span class="pill ok">${p.kind === 'custo' ? 'Pago' : 'Recebido'}</span>` : `<button class="btn ghost sm" data-markpaid="${esc(p.id)}">Marcar ${p.kind === 'custo' ? 'pago' : 'recebido'}</button>`}</td><td><button class="btn ghost sm" data-pedit="${esc(p.id)}">Editar</button></td></tr>`; }).join('')
@@ -653,7 +653,7 @@ function renderSplit(month){
   $('splitTitle').textContent = 'Divisão ' + (month ? 'de ' + ymLabel(month) : 'de todos os meses');
   $('splitStats').innerHTML = [[BRL(tot.val), 'entrou dos clientes'], [BRL(gastos), 'gastos da empresa (domínio, Claude…)'], [BRL(sobra), 'fica no caixa da Start'], [BRL(f1), SOCIAS[0] + ' recebe'], [BRL(f2), SOCIAS[1] + ' recebe']]
     .map(([n, l], i) => `<div class="stat${i > 2 ? ' hi' : ''}"><b class="money" style="font-size:22px">${esc(n)}</b><span>${esc(l)}</span></div>`).join('')
-    + `<div class="stat hi" style="grid-column:1/-1"><b class="money" style="font-size:20px">💸 Repasse pra ${esc(SOCIAS[0])}: ${esc(BRL(f1))}</b><span>Valor certinho, já com o caixa da Start (10%) e os gastos da empresa descontados.${falta ? ' Os gastos passaram do caixa em ' + esc(BRL(falta)) + ', então a diferença saiu meio a meio.' : ''}</span></div>`;
+    + `<div class="stat hi" style="grid-column:1/-1"><b class="money" style="font-size:20px">💸 Repasse pra ${esc(SOCIAS[0])}: ${esc(BRL(f1))} · 🏦 Pro caixa da Start: ${esc(BRL(sobra))}</b><span>Valor certinho, já com o caixa da Start (10%) e os gastos da empresa descontados.${falta ? ' Os gastos passaram do caixa em ' + esc(BRL(falta)) + ', então a diferença saiu meio a meio.' : ''}</span></div>`;
   const byC = {};
   inc.forEach(p => { const k = p.clientId || '_', s = split(p); const o = byC[k] = byC[k] || { name: p.clientName || 'Sem cliente', pct: new Set(), val: 0, caixa: 0, s1: 0, s2: 0 }; o.val += s.val; o.caixa += s.caixa; o.s1 += s.s1; o.s2 += s.s2; o.pct.add(s.pct + '%'); });
   const rows = Object.values(byC).sort((a, b) => b.val - a.val);
@@ -663,6 +663,15 @@ function renderSplit(month){
       + (gastos ? `<tr><td>Gastos da empresa</td><td class="num"></td><td class="num">−${BRL(Math.min(gastos, tot.caixa))}</td><td class="num">${falta ? '−' + BRL(falta / 2) : ''}</td><td class="num">${falta ? '−' + BRL(falta / 2) : ''}</td></tr>`
         + `<tr class="tot"><td>Cada uma recebe</td><td class="num"></td><td class="num">${BRL(sobra)}</td><td class="num">${BRL(f1)}</td><td class="num">${BRL(f2)}</td></tr>` : '')
     : '<tr><td colspan="5" class="meta">Nada recebido nesse período ainda.</td></tr>';
+}
+function renderHome(){
+  const el = $('homeSplit'); if (!el) return;
+  const m = curYM(), paid = PAYS.filter(p => p.status === 'pago' && ym(p.date) === m), inc = paid.filter(INCOME);
+  const t = inc.reduce((o, p) => { const s = split(p); o.v += s.val; o.c += s.caixa; o.a += s.s1; o.b += s.s2; return o; }, { v: 0, c: 0, a: 0, b: 0 });
+  const g = paid.filter(p => p.kind === 'custo').reduce((s, p) => s + (+p.value || 0), 0);
+  const falta = Math.max(0, g - t.c), sobra = Math.max(0, t.c - g);
+  el.innerHTML = `<b>💰 Divisão de ${esc(ymLabel(m))}</b> · entrou ${BRL(t.v)}<br>🏦 Start: <b>${BRL(r2(sobra))}</b> · ${esc(SOCIAS[0])}: <b>${BRL(r2(t.a - falta / 2))}</b> · ${esc(SOCIAS[1])}: <b>${BRL(r2(t.b - falta / 2))}</b> <span class="meta">· toque pra ver</span>`;
+  el.hidden = false; el.onclick = () => { location.hash = 'financas'; showTab(); };
 }
 $('newCost').onclick = () => openPay(null, { kind: 'custo', status: 'pago', desc: 'Plano do Claude' });
 $('fMonth').addEventListener('input', renderFin);
