@@ -231,7 +231,7 @@ $('delYes').onclick = async () => {
 /* ================= prévias =================
    A Start pede a prévia no cartão → a empresa vai pra aba Prévias (Pra fazer).
    A Naomi + Claude fazem a prévia e colam o link → fica Pronta, com link e mensagem pra copiar. */
-const pv = l => l.preview || {};
+const pv = l => { const p = l.preview || {}; return p.url && p.url.includes('naomicristina166-coder.github.io/prospeccao-start') ? { ...p, url: p.url.replace('naomicristina166-coder.github.io', 'agenciastart.github.io') } : p; };
 function previewMsg(l){
   const S = SERVICES[svcOf(l)], u = pv(l).url || '';
   return `Oi${l.name ? ', pessoal da ' + l.name : ''}! Aqui é da Start. Como combinamos, aqui está a prévia de como pode ficar o ${S.long.toLowerCase()} de vocês: ${u}\n\nÉ só abrir no celular. Qualquer ajuste, me fala que a gente adapta!`;
