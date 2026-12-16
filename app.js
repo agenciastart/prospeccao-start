@@ -573,7 +573,7 @@ const ym = d => String(d || '').slice(0, 7);
 const curYM = () => today().slice(0, 7);
 const MONTHS = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const ymLabel = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]}/${y.slice(2)}`; };
-const KIND = { mensalidade: 'Mensalidade', entrada: 'Entrada / venda', projeto: 'Projeto fixo', extra: 'Serviço extra', renovacao: 'Renovação (vai pro caixa)', custo: 'Gasto do caixa' };
+const KIND = { mensalidade: 'Mensalidade', entrada: 'Entrada / venda', projeto: 'Projeto fixo', extra: 'Serviço extra', renovacao: 'Renovação (vai pro caixa)', custo: 'Gasto da empresa' };
 const INCOME = p => p.kind !== 'custo';
 function lastMonths(n){ const out = []; const d = new Date(); d.setDate(1); for (let i = 0; i < n; i++){ out.unshift(d.toLocaleDateString('sv-SE').slice(0,7)); d.setMonth(d.getMonth() - 1); } return out; }
 function paidOf(c){ return PAYS.filter(p => p.clientId === c.id && p.status === 'pago' && INCOME(p)).reduce((s,p) => s + (+p.value || 0), 0); }
@@ -647,19 +647,24 @@ function renderSplit(month){
   const inMonth = p => !month || ym(p.date) === month;
   const paid = PAYS.filter(p => p.status === 'pago' && inMonth(p)), inc = paid.filter(INCOME);
   const tot = inc.reduce((o, p) => { const s = split(p); o.val += s.val; o.caixa += s.caixa; o.s1 += s.s1; o.s2 += s.s2; return o; }, { val: 0, caixa: 0, s1: 0, s2: 0 });
-  const gastos = paid.filter(p => p.kind === 'custo').reduce((s,p) => s + (+p.value || 0), 0);
+  const gastos = r2(paid.filter(p => p.kind === 'custo').reduce((s,p) => s + (+p.value || 0), 0));
+  const falta = r2(Math.max(0, gastos - tot.caixa)), sobra = r2(Math.max(0, tot.caixa - gastos));
+  const f1 = r2(tot.s1 - falta / 2), f2 = r2(tot.s2 - falta / 2);
   $('splitTitle').textContent = 'Divisão ' + (month ? 'de ' + ymLabel(month) : 'de todos os meses');
-  $('splitStats').innerHTML = [[BRL(tot.val), 'entrou'], [BRL(tot.caixa), 'foi pro caixa da Start'], [BRL(tot.s1), 'é da ' + SOCIAS[0]], [BRL(tot.s2), 'é da ' + SOCIAS[1]]]
-    .map(([n, l], i) => `<div class="stat${i > 1 ? ' hi' : ''}"><b class="money" style="font-size:22px">${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
+  $('splitStats').innerHTML = [[BRL(tot.val), 'entrou dos clientes'], [BRL(gastos), 'gastos da empresa (domínio, Claude…)'], [BRL(sobra), 'fica no caixa da Start'], [BRL(f1), SOCIAS[0] + ' recebe'], [BRL(f2), SOCIAS[1] + ' recebe']]
+    .map(([n, l], i) => `<div class="stat${i > 2 ? ' hi' : ''}"><b class="money" style="font-size:22px">${esc(n)}</b><span>${esc(l)}</span></div>`).join('')
+    + `<div class="stat hi" style="grid-column:1/-1"><b class="money" style="font-size:20px">💸 Repasse pra ${esc(SOCIAS[0])}: ${esc(BRL(f1))}</b><span>Valor certinho, já com o caixa da Start (10%) e os gastos da empresa descontados.${falta ? ' Os gastos passaram do caixa em ' + esc(BRL(falta)) + ', então a diferença saiu meio a meio.' : ''}</span></div>`;
   const byC = {};
   inc.forEach(p => { const k = p.clientId || '_', s = split(p); const o = byC[k] = byC[k] || { name: p.clientName || 'Sem cliente', pct: new Set(), val: 0, caixa: 0, s1: 0, s2: 0 }; o.val += s.val; o.caixa += s.caixa; o.s1 += s.s1; o.s2 += s.s2; o.pct.add(s.pct + '%'); });
   const rows = Object.values(byC).sort((a, b) => b.val - a.val);
   $('splitTable').innerHTML = rows.length
     ? rows.map(o => `<tr><td>${esc(o.name)}</td><td class="num">${BRL(o.val)}</td><td class="num">${BRL(o.caixa)} <span class="meta">(${esc([...o.pct].join(' / '))})</span></td><td class="num">${BRL(o.s1)}</td><td class="num">${BRL(o.s2)}</td></tr>`).join('')
       + `<tr class="tot"><td>Total</td><td class="num">${BRL(tot.val)}</td><td class="num">${BRL(tot.caixa)}</td><td class="num">${BRL(tot.s1)}</td><td class="num">${BRL(tot.s2)}</td></tr>`
-      + (gastos ? `<tr><td colspan="5" class="meta">Gastos pagos pelo caixa nesse período (domínio, Apple…): ${BRL(gastos)}. Saem do caixa, não da parte de vocês.</td></tr>` : '')
+      + (gastos ? `<tr><td>Gastos da empresa</td><td class="num"></td><td class="num">−${BRL(Math.min(gastos, tot.caixa))}</td><td class="num">${falta ? '−' + BRL(falta / 2) : ''}</td><td class="num">${falta ? '−' + BRL(falta / 2) : ''}</td></tr>`
+        + `<tr class="tot"><td>Cada uma recebe</td><td class="num"></td><td class="num">${BRL(sobra)}</td><td class="num">${BRL(f1)}</td><td class="num">${BRL(f2)}</td></tr>` : '')
     : '<tr><td colspan="5" class="meta">Nada recebido nesse período ainda.</td></tr>';
 }
+$('newCost').onclick = () => openPay(null, { kind: 'custo', status: 'pago', desc: 'Plano do Claude' });
 $('fMonth').addEventListener('input', renderFin);
 
 /* ---------- vencimentos e renovações ---------- */
